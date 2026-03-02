@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SupplierFinder – מצא את הספק הנכון לכל אירוע</title>
+  <meta name="description" content="חפש, השווה וצפה בהצעות מחיר מספקים לאירועי גיבוש בישראל">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+const { useState, useMemo, useRef, useCallback } = React;
+
+const style = `
+  @import url('https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { 
+    font-family: 'Heebo', sans-serif; 
+    background: #0a0a0f; 
+    color: #e8e8ed; 
+    direction: rtl; 
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :root {
+    --accent: #6c5ce7;
+    --accent-light: rgba(108,92,231,0.12);
+    --accent-glow: rgba(108,92,231,0.35);
+    --surface: #16161e;
+    --surface2: #1e1e28;
+    --border: rgba(255,255,255,0.06);
+    --border-hover: rgba(108,92,231,0.3);
+    --text: #e8e8ed;
+    --text2: #7a7a8e;
+    --text3: #4a4a5e;
+    --green: #00d2a0;
+    --green-bg: rgba(0,210,160,0.1);
+    --orange: #ff9f43;
+    --orange-bg: rgba(255,159,67,0.1);
+    --red: #ff6b6b;
+    --radius: 16px;
+    --shadow: 0 4px 24px rgba(0,0,0,0.4);
+    --shadow-hover: 0 12px 40px rgba(0,0,0,0.5);
+  }
+
+  /* TOPBAR */
+  .topbar {
+    background: rgba(10,10,15,0.85);
+    backdrop-filter: blur(24px) saturate(180%);
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: var(--text); }
+  .logo-mark { 
+    width: 34px; height: 34px; 
+    background: linear-gradient(135deg, var(--accent), #a29bfe); 
+    border-radius: 10px; 
+    display: flex; align-items: center; justify-content: center; 
+    color: white; font-size: 16px; font-weight: 800;
+    box-shadow: 0 2px 12px var(--accent-glow);
+  }
+  .top-count { 
+    background: var(--surface2); 
+    color: var(--accent); 
+    font-size: 12px; font-weight: 700; 
+    padding: 5px 14px; border-radius: 20px; 
+    border: 1px solid var(--border);
+  }
+
+  /* HERO */
+  .hero { 
+    padding: 52px 28px 32px; 
+    text-align: center; 
+    max-width: 760px; 
+    margin: 0 auto;
+    position: relative;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    top: -120px; left: 50%; transform: translateX(-50%);
+    width: 500px; height: 500px;
+    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
+    opacity: 0.15;
+    pointer-events: none;
+  }
+  .hero h1 { 
+    font-size: 46px; font-weight: 900; 
+    letter-spacing: -2px; line-height: 1.08; 
+    margin-bottom: 12px;
+    position: relative;
+  }
+  .hero h1 .grad { 
+    background: linear-gradient(135deg, #6c5ce7, #a29bfe, #74b9ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero p { font-size: 16px; color: var(--text2); position: relative; }
+
+  /* GLOBAL SEARCH */
+  .global-search {
+    max-width: 660px;
+    margin: 0 auto 28px;
+    position: relative;
+  }
+  .global-input {
+    width: 100%;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 15px 20px 15px 52px;
+    font-size: 16px;
+    font-family: 'Heebo', sans-serif;
+    color: var(--text);
+    outline: none;
+    transition: all 0.25s;
+    direction: rtl;
+  }
+  .global-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-light), 0 4px 20px rgba(0,0,0,0.3);
+  }
+  .global-input::placeholder { color: var(--text3); }
+  .search-icon {
+    position: absolute;
+    left: 18px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 20px;
+    opacity: 0.4;
+  }
+
+  /* FILTER CHIPS */
+  .chips {
+    display: flex;
+    gap: 6px;
+    max-width: 900px;
+    margin: 0 auto 24px;
+    padding: 0 28px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 7px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: 'Heebo', sans-serif;
+    color: var(--text2);
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .chip:hover { border-color: var(--border-hover); color: var(--accent); }
+  .chip.active { 
+    background: var(--accent); 
+    color: white; 
+    border-color: var(--accent);
+    box-shadow: 0 2px 12px var(--accent-glow);
+  }
+
+  /* FILTERS ROW */
+  .filters-row {
+    max-width: 900px;
+    margin: 0 auto 24px;
+    padding: 0 28px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .filter-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 8px 14px;
+  }
+  .filter-label { font-size: 11px; font-weight: 700; color: var(--text3); white-space: nowrap; }
+  .filter-input {
+    background: transparent;
+    border: none;
+    font-size: 14px;
+    font-family: 'Heebo', sans-serif;
+    color: var(--text);
+    width: 80px;
+    outline: none;
+    direction: rtl;
+  }
+  .filter-input::placeholder { color: var(--text3); }
+  .sort-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: 'Heebo', sans-serif;
+    color: var(--text2);
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: auto;
+  }
+  .sort-btn:hover { border-color: var(--border-hover); color: var(--accent); }
+
+  /* RESULTS */
+  .results-area { max-width: 900px; margin: 0 auto; padding: 0 28px 80px; }
+  .results-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .results-title { font-size: 18px; font-weight: 700; }
+  .results-count { font-size: 13px; color: var(--text2); }
+  .results-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media(max-width:680px){ .results-grid { grid-template-columns: 1fr; } }
+
+  /* SUPPLIER CARD */
+  .supplier-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    padding: 20px;
+    cursor: pointer;
+    transition: all 0.28s cubic-bezier(.25,.8,.25,1);
+    position: relative;
+    overflow: hidden;
+  }
+  .supplier-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent), #a29bfe);
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  .supplier-card:hover {
+    border-color: var(--border-hover);
+    box-shadow: var(--shadow-hover);
+    transform: translateY(-4px);
+  }
+  .supplier-card:hover::before { opacity: 1; }
+
+  .card-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+  .card-badges { display: flex; gap: 5px; flex-wrap: wrap; }
+  .badge { font-size: 10px; font-weight: 700; padding: 3px 9px; border-radius: 20px; letter-spacing: 0.3px; }
+  .badge-local { background: var(--green-bg); color: var(--green); }
+  .badge-web { background: var(--orange-bg); color: var(--orange); }
+  .badge-featured { background: rgba(255,215,0,0.1); color: #ffd700; }
+
+  .stars { display: flex; gap: 1px; }
+  .star { background: none; border: none; cursor: pointer; font-size: 15px; line-height: 1; padding: 1px; transition: transform 0.1s; opacity: 0.15; }
+  .star.on, .star.hov { opacity: 1; transform: scale(1.1); }
+
+  .card-emoji { font-size: 28px; margin-bottom: 8px; display: block; }
+  .card-cat { font-size: 10px; font-weight: 700; color: var(--accent); letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 4px; }
+  .card-name { font-size: 19px; font-weight: 800; letter-spacing: -0.3px; margin-bottom: 3px; color: var(--text); }
+  .card-activity { font-size: 13px; color: var(--text2); margin-bottom: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  .card-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 14px; }
+  .stat { background: var(--surface2); border-radius: 10px; padding: 8px; text-align: center; }
+  .stat-val { font-size: 14px; font-weight: 700; display: block; color: var(--text); }
+  .stat-lbl { font-size: 9px; color: var(--text3); font-weight: 600; margin-top: 2px; display: block; text-transform: uppercase; letter-spacing: 0.3px; }
+
+  .card-footer { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--border); }
+  .price-big { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; color: var(--text); }
+  .price-sub { font-size: 10px; color: var(--text3); margin-top: 1px; }
+  .card-phone { font-size: 11px; font-weight: 700; color: var(--accent); direction: ltr; margin-top: 2px; }
+  .view-btn { 
+    display: flex; align-items: center; gap: 4px; 
+    background: var(--accent-light); color: var(--accent); 
+    font-size: 12px; font-weight: 700; 
+    padding: 7px 14px; border-radius: 9px; 
+    transition: all 0.2s; flex-shrink: 0;
+  }
+  .supplier-card:hover .view-btn { background: var(--accent); color: white; box-shadow: 0 2px 12px var(--accent-glow); }
+
+  .empty { text-align: center; padding: 80px 20px; color: var(--text2); grid-column: 1/-1; }
+  .empty-icon { font-size: 48px; display: block; margin-bottom: 14px; opacity: 0.6; }
+  .empty-title { font-size: 18px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+
+  /* MODAL */
+  .overlay { 
+    position: fixed; inset: 0; 
+    background: rgba(0,0,0,0.7); 
+    backdrop-filter: blur(10px); 
+    z-index: 200; 
+    display: flex; align-items: center; justify-content: center; 
+    padding: 16px; 
+    animation: fadeIn 0.15s ease;
+  }
+  .modal {
+    background: var(--surface);
+    border-radius: 22px;
+    width: 100%;
+    max-width: 620px;
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    box-shadow: 0 32px 80px rgba(0,0,0,0.5);
+    animation: slideUp 0.22s cubic-bezier(.25,.8,.25,1);
+    direction: rtl;
+  }
+  .m-header { padding: 24px 24px 18px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .m-top { display: flex; justify-content: space-between; margin-bottom: 14px; }
+  .m-title { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+  .m-sub { font-size: 13px; color: var(--text2); margin-top: 4px; }
+  .m-close { 
+    width: 32px; height: 32px; 
+    background: var(--surface2); border: 1px solid var(--border); 
+    border-radius: 50%; font-size: 14px; cursor: pointer; 
+    display: flex; align-items: center; justify-content: center; 
+    color: var(--text2); flex-shrink: 0; margin-right: 12px; transition: all 0.15s;
+  }
+  .m-close:hover { background: var(--accent-light); color: var(--accent); border-color: var(--border-hover); }
+
+  .m-meta { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .meta-box { background: var(--surface2); border-radius: 12px; padding: 12px; text-align: center; border: 1px solid var(--border); }
+  .meta-val { font-size: 16px; font-weight: 700; display: block; color: var(--text); }
+  .meta-lbl { font-size: 10px; color: var(--text3); font-weight: 600; margin-top: 2px; display: block; text-transform: uppercase; }
+
+  .m-body { overflow-y: auto; padding: 20px 24px 28px; flex: 1; }
+  .m-body::-webkit-scrollbar { width: 4px; }
+  .m-body::-webkit-scrollbar-track { background: transparent; }
+  .m-body::-webkit-scrollbar-thumb { background: var(--text3); border-radius: 4px; }
+
+  .sec-title { font-size: 10px; font-weight: 700; color: var(--text3); letter-spacing: 0.6px; text-transform: uppercase; margin: 0 0 10px; }
+  .items-list { display: flex; flex-direction: column; gap: 5px; margin-bottom: 18px; }
+  .item-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--surface2); border-radius: 10px; }
+  .item-name { font-size: 13px; color: var(--text); }
+  .item-price { font-size: 13px; font-weight: 700; color: var(--accent); white-space: nowrap; margin-right: 10px; direction: ltr; }
+
+  .total-bar { 
+    background: linear-gradient(135deg, var(--accent), #a29bfe); 
+    border-radius: 14px; padding: 16px 20px; 
+    display: flex; justify-content: space-between; align-items: center; 
+    color: white; margin-bottom: 18px;
+  }
+  .total-lbl { font-size: 15px; font-weight: 600; }
+  .total-price { font-size: 26px; font-weight: 800; }
+
+  .contact-box { display: flex; flex-direction: column; gap: 6px; }
+  .contact-row { display: flex; align-items: center; gap: 10px; background: var(--surface2); border-radius: 11px; padding: 11px 14px; border: 1px solid var(--border); }
+  .contact-row.hi { border-color: var(--border-hover); background: var(--accent-light); }
+  .contact-icon { font-size: 18px; flex-shrink: 0; }
+  .contact-label { font-size: 10px; color: var(--text3); font-weight: 700; text-transform: uppercase; margin-bottom: 1px; }
+  .contact-val { font-size: 14px; font-weight: 700; color: var(--text); }
+  .contact-val a { color: var(--accent); text-decoration: none; direction: ltr; display: block; }
+
+  .note-box { 
+    margin-top: 14px; font-size: 13px; color: var(--orange); 
+    background: var(--orange-bg); 
+    padding: 12px 16px; border-radius: 12px; 
+    border-right: 3px solid var(--orange); line-height: 1.55;
+  }
+
+  /* UPLOAD TAB */
+  .tabs-row { display: flex; gap: 4px; max-width: 900px; margin: 0 auto 24px; padding: 0 28px; }
+  .tab-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: 'Heebo', sans-serif;
+    color: var(--text2);
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tab-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+  .tab-btn:not(.active):hover { border-color: var(--border-hover); color: var(--accent); }
+  .tab-count { 
+    background: rgba(255,255,255,0.2); 
+    border-radius: 20px; padding: 1px 7px; 
+    font-size: 11px;
+  }
+
+  .upload-section { max-width: 900px; margin: 0 auto 28px; padding: 0 28px; }
+  .upload-zone { 
+    background: var(--surface); 
+    border: 2px dashed rgba(108,92,231,0.3); 
+    border-radius: var(--radius); 
+    padding: 40px 24px; text-align: center; cursor: pointer; 
+    transition: all 0.22s;
+  }
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: var(--accent-light); }
+  .upload-icon { font-size: 36px; margin-bottom: 10px; display: block; }
+  .upload-title { font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 5px; }
+  .upload-sub { font-size: 13px; color: var(--text2); }
+  .upload-btn { 
+    display: inline-flex; margin-top: 16px; 
+    background: var(--accent); color: white; 
+    border-radius: 10px; padding: 10px 22px; 
+    font-size: 13px; font-weight: 600; pointer-events: none;
+  }
+
+  .file-list { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .file-row { 
+    background: var(--surface); border: 1px solid var(--border); 
+    border-radius: 12px; padding: 11px 15px; 
+    display: flex; align-items: center; gap: 11px;
+  }
+  .file-ico { font-size: 22px; flex-shrink: 0; }
+  .file-info { flex: 1; min-width: 0; }
+  .file-fname { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-fsize { font-size: 11px; color: var(--text3); }
+  .file-extracted { font-size: 11px; color: var(--green); font-weight: 600; margin-top: 2px; }
+  .status-pill { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; flex-shrink: 0; }
+  .sp-processing { background: var(--orange-bg); color: var(--orange); }
+  .sp-done { background: var(--green-bg); color: var(--green); }
+  .sp-error { background: rgba(255,107,107,0.1); color: var(--red); }
+  .file-remove { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 16px; padding: 4px; border-radius: 6px; transition: all 0.12s; }
+  .file-remove:hover { color: var(--red); }
+  .added-note { margin-top: 14px; padding: 13px 17px; background: var(--green-bg); border-radius: 12px; color: var(--green); font-size: 14px; font-weight: 600; }
+
+  /* AI BUTTON */
+  .ai-btn {
+    background: linear-gradient(135deg, var(--accent), #a29bfe);
+    color: white;
+    border: none;
+    border-radius: 11px;
+    padding: 10px 20px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: 'Heebo', sans-serif;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 2px 12px var(--accent-glow);
+  }
+  .ai-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 20px var(--accent-glow); }
+  .ai-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .ai-loading { 
+    background: var(--surface); border: 1.5px dashed rgba(108,92,231,0.3); 
+    border-radius: var(--radius); padding: 36px; text-align: center; grid-column: 1/-1;
+  }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--surface2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 14px; }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  @keyframes fadeIn { from { opacity:0 } to { opacity:1 } }
+  @keyframes slideUp { from { transform: translateY(18px); opacity:0 } to { transform:translateY(0); opacity:1 } }
+
+  /* MODAL TABS */
+  .m-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); padding: 0 24px; flex-shrink: 0; }
+  .m-tab {
+    padding: 12px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: 'Heebo', sans-serif;
+    color: var(--text3);
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: all 0.18s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .m-tab:hover { color: var(--text2); }
+  .m-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .m-tab .tab-dot { 
+    width: 6px; height: 6px; border-radius: 50%; 
+    background: var(--green); 
+    display: inline-block;
+  }
+
+  /* DOC VIEWER */
+  .doc-viewer { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .doc-iframe { width: 100%; flex: 1; border: none; border-radius: 0; background: #111; min-height: 400px; }
+  .doc-img { max-width: 100%; max-height: 70vh; object-fit: contain; margin: 0 auto; display: block; }
+
+  .attach-zone {
+    margin: 20px 24px;
+    border: 2px dashed rgba(108,92,231,0.25);
+    border-radius: 16px;
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.22s;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .attach-zone:hover, .attach-zone.drag { border-color: var(--accent); background: var(--accent-light); }
+  .attach-icon { font-size: 44px; margin-bottom: 12px; display: block; opacity: 0.7; }
+  .attach-title { font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 5px; }
+  .attach-sub { font-size: 13px; color: var(--text3); margin-bottom: 14px; }
+  .attach-btn {
+    display: inline-flex;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 10px;
+    padding: 9px 20px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: 'Heebo', sans-serif;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .attach-btn:hover { box-shadow: 0 2px 12px var(--accent-glow); }
+
+  .doc-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 24px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .doc-name { font-size: 13px; font-weight: 600; color: var(--text2); display: flex; align-items: center; gap: 6px; }
+  .doc-actions { display: flex; gap: 6px; }
+  .doc-action-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: 'Heebo', sans-serif;
+    color: var(--text2);
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .doc-action-btn:hover { border-color: var(--border-hover); color: var(--accent); }
+  .doc-action-btn.danger:hover { border-color: rgba(255,107,107,0.3); color: var(--red); }
+
+  /* HAS-DOC BADGE */
+  .badge-doc { background: rgba(108,92,231,0.12); color: var(--accent); }
+`;
+
+/* ============================================================
+   ALL SUPPLIERS – extracted from uploaded documents
+   ============================================================ */
+const SUPPLIERS = [
+  {
+    id: 1,
+    name: "עיר דוד",
+    label: "הצעה ליוחאי",
+    category: "סיור היסטורי",
+    emoji: "🏛️",
+    activity: "טעימות קלאסי + סגווי + צלם + ארוחה בפאפאגיו ברזילאי כולל יין ובירה",
+    participants: 45,
+    date: "14/09/2022",
+    totalPrice: 22890,
+    pricePerPerson: 509,
+    source: "local",
+    featured: true,
+    phone: "*6033",
+    contact: "שיראל שלום (Cognyte)",
+    email: "shirel.shalem@cognyte.com",
+    notes: "הזמנה 411478. ביטול עד 3 ימי עסקים (א-ה 8:00-15:00). יש להגיע רבע שעה לפני.",
+    items: [
+      { name: "כרטיסי טעימות קלאסי – 4 טעימות × 45", price: 3105 },
+      { name: "סגווי קבוצות עברית × 45", price: 6705 },
+      { name: "יער השלום מתחם עליון – צלם", price: 1755 },
+      { name: "הסעות אוטובוס-הקפצה × 3", price: 1650 },
+      { name: "ארוחה בפאפאגיו שולחן ברזילאי × 45", price: 8550 },
+      { name: "תוספת יין ובירה × 45", price: 1125 },
+    ],
+    tags: ["ירושלים", "סגווי", "אוכל", "צילום", "גיבוש"],
+    fileData: null, fileName: "411478 - הצעת מחיר ליוחאי.pdf", fileMime: "application/pdf",
+  },
+  {
+    id: 2,
+    name: "עיר דוד",
+    label: "הצעה לשרון",
+    category: "סיור + גן המלך",
+    emoji: "🏛️",
+    activity: "גן המלך + הדרכה + דוידסון + סגווי + מגש פירות + ארוחה בפאפאגיו",
+    participants: 30,
+    date: "11/09/2022",
+    totalPrice: 19785,
+    pricePerPerson: 660,
+    source: "local",
+    featured: true,
+    phone: "*6033",
+    contact: "שיראל שלום (Cognyte)",
+    email: "shirel.shalem@cognyte.com",
+    notes: "הזמנה 411493. שפת הדרכה: עברית. אוטובוס צמוד כלול. ביטול עד 3 ימי עסקים.",
+    items: [
+      { name: "אוטובוס צמוד", price: 2880 },
+      { name: "הדרכה עד שעתיים", price: 450 },
+      { name: "כריך ושתייה קרה × 30", price: 1140 },
+      { name: "קפה ומאפה – פריסה × 30", price: 840 },
+      { name: "מעבר דוידסון × 30", price: 900 },
+      { name: "מגש פירות גדול × 3", price: 900 },
+      { name: "סגווי קבוצות עברית × 30", price: 4470 },
+      { name: "ארוחה פאפאגיו + יין ובירה × 30", price: 6450 },
+      { name: "צלם", price: 1755 },
+    ],
+    tags: ["ירושלים", "סגווי", "אוכל", "הדרכה", "צילום", "גיבוש"],
+    fileData: null, fileName: "411493 - הצעת מחיר לשרון.pdf", fileMime: "application/pdf",
+  },
+  {
+    id: 3,
+    name: "עיר דוד",
+    label: "הצעה לליזה",
+    category: "סיור + גן המלך",
+    emoji: "🏛️",
+    activity: "גן המלך + הדרכה + דוידסון + סגווי + פאפאגיו (ללא קלנועיות)",
+    participants: 30,
+    date: "20/09/2022",
+    totalPrice: 19785,
+    pricePerPerson: 660,
+    source: "local",
+    featured: false,
+    phone: "*6033",
+    contact: "שיראל שלום (Cognyte)",
+    email: "shirel.shalem@cognyte.com",
+    notes: "הזמנה 411509. שפת הדרכה: עברית. אוטובוס צמוד כלול.",
+    items: [
+      { name: "אוטובוס צמוד", price: 2880 },
+      { name: "הדרכה עד שעתיים", price: 450 },
+      { name: "כריך ושתייה קרה × 30", price: 1140 },
+      { name: "שתיה חמה+קרה ומאפים × 30", price: 840 },
+      { name: "מעבר דוידסון × 30", price: 900 },
+      { name: "מגש פירות גדול × 3", price: 900 },
+      { name: "סגווי קבוצות עברית × 30", price: 4470 },
+      { name: "ארוחה פאפאגיו + יין ובירה × 30", price: 6450 },
+      { name: "צלם", price: 1755 },
+    ],
+    tags: ["ירושלים", "סגווי", "אוכל", "הדרכה", "צילום"],
+    fileData: null, fileName: "411509 - הצעת מחיר לליזה.pdf", fileMime: "application/pdf",
+  },
+  {
+    id: 4,
+    name: "Wild Child",
+    label: "",
+    category: "משחק אורבני",
+    emoji: "🎮",
+    activity: "חפש את המטמון אוונגרדי – Nighthunt בנמל",
+    participants: 20,
+    date: "31/10/2022",
+    totalPrice: 3276,
+    pricePerPerson: 164,
+    source: "local",
+    featured: true,
+    phone: "050-6508990",
+    contact: "Wild Child",
+    email: "wildchildnow@gmail.com",
+    notes: "₪140 לאדם לפני מע״מ. תשלום רק אחרי האירוע – העברה בנקאית. אין תנאי ביטול, רק להודיע אם משתנה.",
+    items: [
+      { name: "Nighthunt – חפש את המטמון בנמל × 20", price: 2800 },
+      { name: 'מע"מ 17%', price: 476 },
+    ],
+    tags: ["תל אביב", "נמל", "לילה", "חידה", "משחק", "גיבוש"],
+    fileData: null, fileName: "WILD CHILD הצעה ל-20.pdf", fileMime: "application/pdf",
+  },
+  {
+    id: 5,
+    name: "מזקקת הולנדר",
+    label: "",
+    category: "סיור וטעימות",
+    emoji: "🥃",
+    activity: "סיור במזקקה משפחתית בהרי ירושלים + 4 ליקרים ו-2 שנפסים + מארז שי",
+    participants: 38,
+    date: "22/09/2022",
+    totalPrice: 4160,
+    pricePerPerson: 110,
+    source: "local",
+    featured: true,
+    phone: "054-7467605",
+    contact: "נחמה (הולנדר)",
+    email: "hollander.distillery@gmail.com",
+    notes: "סיור כשעה. מחיר סיור ושי כולל מע״מ. פרגולה +מע״מ. ביטול 3 ימים – 20%. פחות מ-24 שעות – מלא.",
+    items: [
+      { name: "סיור וטעימות × 38 (₪50 למשתתף)", price: 1900 },
+      { name: 'מארז שי – בקבוק ליקר 200מ"ל × 38 (₪30)', price: 1140 },
+      { name: "השכרת פרגולה (שעה) + מע״מ", price: 585 },
+      { name: "עמלות נוספות", price: 535 },
+    ],
+    tags: ["הרי ירושלים", "אלכוהול", "מזקקה", "טעימות", "שי"],
+    fileData: null, fileName: "הצעת מחיר סיור וטעימות - מזקקת הולנדר.pdf", fileMime: "application/pdf",
+  },
+  {
+    id: 6,
+    name: "יפעת הפקות",
+    label: "",
+    category: "יום גיבוש",
+    emoji: "🎪",
+    activity: "סיור בעלי מקצועות שנעלמים מהעולם + הפסקת קפה ומאפה / מלבי",
+    participants: 31,
+    date: "27/10/2022",
+    totalPrice: 8833,
+    pricePerPerson: 285,
+    source: "local",
+    featured: true,
+    phone: "050-2246777",
+    contact: "יפעת פלד",
+    email: "",
+    notes: "משך הסיור כ-3 שעות (10:30). מינימום 31 משתתפים. כולל ארגון וניהול. תוספת משתתפים – מחיר יחסי.",
+    items: [
+      { name: "ארגון וניהול סיור 3 שעות (מינ׳ 31)", price: 7550 },
+      { name: 'מע"מ 17%', price: 1283 },
+    ],
+    tags: ["גיבוש", "סיור", "תרבות", "היסטוריה"],
+    fileData: null, fileName: "פעילות יום גיבוש קבוצה רועי.pdf", fileMime: "application/pdf",
+  },
+  {
+    id: 7,
+    name: "ג'ירפה – סיורי אוכל",
+    label: "",
+    category: "סיור אוכל",
+    emoji: "🦒",
+    activity: "סיור אוכל בשוק הכרמל וכרם התימנים – כשר, 7-10 תחנות, יין, ערק ואוכל",
+    participants: 5,
+    date: "27/10/2022",
+    totalPrice: 1475,
+    pricePerPerson: 295,
+    source: "local",
+    featured: true,
+    phone: "",
+    contact: "עידו מרקוביץ׳",
+    email: "ido@giraffa.me",
+    notes: "סיור כ-2.5 שעות. מומלץ ימי א-ה בשעות הבוקר (10:00-10:30). Eco Friendly. להגיע רעבים! ניתן לרכז חשבונית חודשית.",
+    items: [
+      { name: "סיור אוכל כשר – שוק הכרמל × 5", price: 1475 },
+    ],
+    tags: ["תל אביב", "אוכל", "שוק", "כרמל", "כשר", "טעימות"],
+    fileData: null, fileName: "סיורי אוכל ג׳ירפה.eml", fileMime: "message/rfc822",
+  },
+  {
+    id: 8,
+    name: "האלה טיולי מדבר",
+    label: "טומקאר",
+    category: "טיול שטח",
+    emoji: "🏎️",
+    activity: "טומקאר בנהיגה עצמית בשפלת יהודה + פינת קפה – מפגש באדרת",
+    participants: 40,
+    date: "22/09/2022",
+    totalPrice: 5200,
+    pricePerPerson: 130,
+    source: "local",
+    featured: true,
+    phone: "",
+    contact: "איתן אטיאס",
+    email: "eitan@hdt.co.il",
+    notes: "מחיר כולל מע״מ. מינימום 7 משתתפים. מסלול לאורך נחל האלה, תל עדולם, צפרירים. גיל 21+ עם ותק שנתיים. מחיר בתוקף 60 יום.",
+    items: [
+      { name: "טיול טומקאר בנהיגה עצמית – שעה × 40", price: 5200 },
+    ],
+    tags: ["שפלה", "שטח", "נהיגה", "אדרנלין", "גיבוש", "טבע"],
+    fileData: null, fileName: "האלה טיולי מדבר.eml", fileMime: "message/rfc822",
+  },
+  {
+    id: 9,
+    name: "עמק המעיינות",
+    label: "אסקייפ פארק + הלנה",
+    category: "בריחה + ארוחה",
+    emoji: "🔓",
+    activity: "אסקייפ פארק רכוב ברכבים חשמליים + ארוחת צהריים במסעדת הלנה בבית שאן",
+    participants: 40,
+    date: "22/09/2022",
+    totalPrice: 15392,
+    pricePerPerson: 385,
+    source: "local",
+    featured: true,
+    phone: "",
+    contact: "משה אשכנזי",
+    email: "",
+    notes: "אוטובוס צמוד כלול. כדאי להביא בגדי רחצה. ת.ת.: עד 30 יום. ביטול 3 ימים – 0%, פחות מ-3 ימים – 35%, ביום – 90%.",
+    items: [
+      { name: "אוטובוס צמוד", price: 2700 },
+      { name: "אסקייפ פארק – רכבים חשמליים × 40 (₪115)", price: 4600 },
+      { name: "ארוחת צהריים מסעדת הלנה כולל שירות × 40 (₪146)", price: 5840 },
+      { name: 'מע"מ 17%', price: 2252 },
+    ],
+    tags: ["צפון", "בריחה", "חדר בריחה", "אוכל", "טבע", "גיבוש", "בית שאן"],
+    fileData: null, fileName: "עמק מעיינות 22.9.22.docx", fileMime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  },
+  {
+    id: 10,
+    name: "פיינטבול גלבוע",
+    label: "פיינטבול + הלנה",
+    category: "פיינטבול + טיול",
+    emoji: "🎯",
+    activity: "משחק פיינטבול 200 כדורים + הליכה רטובה בנחל הקיבוצים + ארוחה בהלנה",
+    participants: 28,
+    date: "11/09/2022",
+    totalPrice: 13572,
+    pricePerPerson: 485,
+    source: "local",
+    featured: false,
+    phone: "",
+    contact: "משה אשכנזי",
+    email: "",
+    notes: "אוטובוס צמוד + מדריך צמוד כלולים. יציאה מהרצליה. ביטול 48 שעות – 0%, 48-24 שעות – 50%, פחות מ-24 שעות – 80%.",
+    items: [
+      { name: "אוטובוס צמוד", price: 2700 },
+      { name: "מדריך צמוד", price: 1110 },
+      { name: "פיינטבול 200 כדורים × 28 (₪120)", price: 3360 },
+      { name: "ארוחת צהריים הלנה כולל שירות × 28 (₪146)", price: 4088 },
+      { name: "תוספת יין ובירות מהחבית כולל שירות × 28 (₪18)", price: 504 },
+      { name: 'מע"מ 17% (משוער)', price: 1810 },
+    ],
+    tags: ["צפון", "גלבוע", "ספורט", "אדרנלין", "טבע", "גיבוש"],
+    fileData: null, fileName: "פיינט בול גלבוע - מדריך גיא 11.9 25 איש.docx", fileMime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  },
+];
+
+const ALL_CATS = ["הכל", ...new Set(SUPPLIERS.map(s => s.category))];
+
+const fp = n => "₪" + (n || 0).toLocaleString("he-IL");
+const fSize = b => b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB";
+const fIco = n => n.endsWith(".pdf") ? "📄" : n.match(/\.xlsx?/) ? "📊" : "📝";
+
+function fuzzy(text, q) {
+  if (!q) return true;
+  const lower = (text || "").toLowerCase();
+  return q.toLowerCase().split(/\s+/).every(w => lower.includes(w));
+}
+
+function App() {
+  const [tab, setTab] = useState("search");
+  const [query, setQuery] = useState("");
+  const [cat, setCat] = useState("הכל");
+  const [ppl, setPpl] = useState("");
+  const [budget, setBudget] = useState("");
+  const [sortBy, setSortBy] = useState("price-asc");
+  const [selected, setSelected] = useState(null);
+  const [aiResults, setAiResults] = useState([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [uploads, setUploads] = useState([]);
+  const [extra, setExtra] = useState([]);
+  const [starsMap, setStarsMap] = useState({});
+  const [hoverMap, setHoverMap] = useState({});
+  const [modalTab, setModalTab] = useState("details");
+  const [attachDrag, setAttachDrag] = useState(false);
+  const [fileOverrides, setFileOverrides] = useState({});
+  const fileRef = useRef();
+  const attachRef = useRef();
+
+  // When a new supplier is selected, reset modal tab
+  const openSupplier = (s) => {
+    setSelected(s);
+    setModalTab("details");
+  };
+
+  // Get file data for a supplier (from override, then from supplier itself)
+  const getFileData = (s) => {
+    if (!s) return null;
+    const ov = fileOverrides[s.id];
+    if (ov) return ov;
+    if (s.fileData) return { data: s.fileData, name: s.fileName, mime: s.fileMime };
+    return null;
+  };
+
+  // Attach a file to the currently selected supplier
+  const attachFileToSupplier = async (file) => {
+    if (!selected || !file) return;
+    try {
+      const b64 = await toBase64(file);
+      const mime = file.type || (file.name.endsWith(".pdf") ? "application/pdf" : "application/octet-stream");
+      const override = { data: b64, name: file.name, mime };
+      setFileOverrides(p => ({ ...p, [selected.id]: override }));
+      // Also update the extra array if it's an uploaded supplier
+      setExtra(p => p.map(s => s.id === selected.id ? { ...s, fileData: b64, fileName: file.name, fileMime: mime } : s));
+      setModalTab("document");
+    } catch (e) { console.error("Attach failed:", e); }
+  };
+
+  const setStar = (id, val, e) => {
+    e.stopPropagation();
+    setStarsMap(p => ({ ...p, [id]: p[id] === val ? 0 : val }));
+  };
+
+  const allSuppliers = useMemo(() => [...SUPPLIERS, ...extra], [extra]);
+  const categories = useMemo(() => {
+    const cats = new Set(allSuppliers.map(s => s.category));
+    return ["הכל", ...cats];
+  }, [allSuppliers]);
+
+  const filtered = useMemo(() => {
+    return allSuppliers
+      .filter(s => {
+        const searchText = [s.name, s.label, s.activity, s.category, ...(s.tags || [])].join(" ");
+        const mq = fuzzy(searchText, query);
+        const mc = cat === "הכל" || s.category === cat;
+        const mp = !ppl || s.participants >= parseInt(ppl);
+        const mb = !budget || s.totalPrice <= parseInt(budget);
+        return mq && mc && mp && mb;
+      })
+      .sort((a, b) => {
+        const sa = starsMap[a.id] || 0, sb = starsMap[b.id] || 0;
+        if (sb !== sa) return sb - sa;
+        if (a.featured && !b.featured) return -1;
+        if (!a.featured && b.featured) return 1;
+        if (sortBy === "price-asc") return a.pricePerPerson - b.pricePerPerson;
+        if (sortBy === "price-desc") return b.pricePerPerson - a.pricePerPerson;
+        if (sortBy === "ppl-desc") return b.participants - a.participants;
+        if (sortBy === "total-asc") return a.totalPrice - b.totalPrice;
+        return 0;
+      });
+  }, [query, cat, ppl, budget, sortBy, allSuppliers, starsMap]);
+
+  const allResults = [...filtered, ...aiResults];
+
+  const nextSort = () => {
+    const opts = ["price-asc", "price-desc", "ppl-desc", "total-asc"];
+    const idx = opts.indexOf(sortBy);
+    setSortBy(opts[(idx + 1) % opts.length]);
+  };
+  const sortLabels = { "price-asc": "מחיר לאדם ↑", "price-desc": "מחיר לאדם ↓", "ppl-desc": "משתתפים ↓", "total-asc": "סה״כ ↑" };
+
+  const handleAI = async () => {
+    setAiLoading(true);
+    setAiResults([]);
+    const prompt = `תן לי 3 הצעות ספקים לפעילויות גיבוש בישראל. סוג: ${cat !== "הכל" ? cat : "כל סוג"}. משתתפים: ${ppl || "כלשהו"}. תקציב: ${budget ? "₪" + budget : "פתוח"}. חיפוש: ${query || "כללי"}. החזר JSON בלבד ללא backticks: [{"name":"שם","category":"סוג","emoji":"🎯","activity":"תיאור","participants":30,"pricePerPerson":150,"totalPrice":4500,"date":"","phone":"","contact":"","email":"","notes":"","items":[{"name":"","price":0}],"tags":[]}]`;
+    try {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "claude-sonnet-4-20250514", max_tokens: 1000, messages: [{ role: "user", content: prompt }] })
+      });
+      const d = await r.json();
+      const txt = d.content?.map(c => c.text || "").join("").replace(/```json|```/g, "").trim();
+      setAiResults(JSON.parse(txt).map((x, i) => ({ ...x, id: 9000 + i, source: "web", featured: false })));
+    } catch { setAiResults([{ id: 9999, error: true }]); }
+    setAiLoading(false);
+  };
+
+  const toBase64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(",")[1]); r.onerror = rej; r.readAsDataURL(f); });
+
+  const processFile = async (file, fid) => {
+    setUploads(p => p.map(u => u.id === fid ? { ...u, status: "processing" } : u));
+    try {
+      const b64 = await toBase64(file);
+      const mime = file.type || (file.name.endsWith(".pdf") ? "application/pdf" : "application/octet-stream");
+      const content = file.name.endsWith(".pdf")
+        ? [{ type: "document", source: { type: "base64", media_type: "application/pdf", data: b64 } }, { type: "text", text: 'חלץ פרטי ספק והחזר JSON בלבד: {"name":"","category":"","emoji":"📄","activity":"","participants":0,"pricePerPerson":0,"totalPrice":0,"date":"","phone":"","contact":"","email":"","notes":"","items":[{"name":"","price":0}],"tags":[]}' }]
+        : `חלץ פרטי ספק מ"${file.name}" והחזר JSON בלבד.`;
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "claude-sonnet-4-20250514", max_tokens: 1000, messages: [{ role: "user", content }] })
+      });
+      const d = await r.json();
+      const txt = d.content?.map(c => c.text || "").join("").replace(/```json|```/g, "").trim();
+      const parsed = JSON.parse(txt);
+      setExtra(p => [...p, {
+        ...parsed,
+        id: Date.now() + Math.random(),
+        source: "local",
+        featured: false,
+        items: parsed.items || [],
+        tags: parsed.tags || [],
+        fileData: b64,
+        fileName: file.name,
+        fileMime: mime,
+      }]);
+      setUploads(p => p.map(u => u.id === fid ? { ...u, status: "done", extracted: parsed.name || "ספק חדש" } : u));
+    } catch { setUploads(p => p.map(u => u.id === fid ? { ...u, status: "error" } : u)); }
+  };
+
+  const handleFiles = useCallback(files => {
+    const valid = Array.from(files).filter(f => f.name.match(/\.(pdf|xlsx?|docx)$/i));
+    const entries = valid.map(f => ({ id: Date.now() + Math.random(), file: f, status: "pending" }));
+    setUploads(p => [...p, ...entries]);
+    entries.forEach(e => processFile(e.file, e.id));
+  }, []);
+
+  return (
+    <>
+      <style>{style}</style>
+      <div>
+        {/* TOPBAR */}
+        <div className="topbar">
+          <div className="logo">
+            <div className="logo-mark">SF</div>
+            <span>SupplierFinder</span>
+          </div>
+          <div className="top-count">{allSuppliers.length} ספקים</div>
+        </div>
+
+        {/* HERO */}
+        <div className="hero">
+          <h1>מצא את <span className="grad">הספק המושלם</span><br />לכל אירוע</h1>
+          <p>חפש לפי שם ספק, סוג אירוע או פעילות — {allSuppliers.length} הצעות מחיר מוכנות</p>
+        </div>
+
+        {/* TABS */}
+        <div className="tabs-row">
+          <button className={`tab-btn ${tab === "search" ? "active" : ""}`} onClick={() => setTab("search")}>🔍 כל ההצעות</button>
+          <button className={`tab-btn ${tab === "upload" ? "active" : ""}`} onClick={() => setTab("upload")}>
+            📤 העלאת קבצים
+            {uploads.length > 0 && <span className="tab-count">{uploads.length}</span>}
+          </button>
+        </div>
+
+        {tab === "search" && (
+          <>
+            {/* GLOBAL SEARCH */}
+            <div className="global-search" style={{ padding: "0 28px" }}>
+              <div style={{ position: "relative" }}>
+                <input
+                  className="global-input"
+                  placeholder="חפש ספק, אירוע, מיקום, פעילות..."
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                />
+                <span className="search-icon">🔍</span>
+              </div>
+            </div>
+
+            {/* CATEGORY CHIPS */}
+            <div className="chips">
+              {categories.map(c => (
+                <button key={c} className={`chip ${cat === c ? "active" : ""}`} onClick={() => setCat(c)}>{c}</button>
+              ))}
+            </div>
+
+            {/* FILTERS */}
+            <div className="filters-row">
+              <div className="filter-field">
+                <span className="filter-label">👥 מינימום</span>
+                <input className="filter-input" type="number" placeholder="—" value={ppl} onChange={e => setPpl(e.target.value)} />
+              </div>
+              <div className="filter-field">
+                <span className="filter-label">💰 עד ₪</span>
+                <input className="filter-input" type="number" placeholder="—" value={budget} onChange={e => setBudget(e.target.value)} />
+              </div>
+              <button className="sort-btn" onClick={nextSort}>
+                ⇅ {sortLabels[sortBy]}
+              </button>
+              <button className="ai-btn" onClick={handleAI} disabled={aiLoading}>✨ חפש עם AI</button>
+            </div>
+
+            {/* RESULTS */}
+            <div className="results-area">
+              <div className="results-header">
+                <div className="results-title">הצעות מחיר</div>
+                <div className="results-count">{allResults.length} תוצאות</div>
+              </div>
+              <div className="results-grid">
+                {aiLoading && (
+                  <div className="ai-loading">
+                    <div className="spinner" />
+                    <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 5 }}>מחפש ספקים חדשים...</div>
+                    <div style={{ fontSize: 13, color: "var(--text2)" }}>AI סורק עבורך</div>
+                  </div>
+                )}
+                {allResults.map(s => {
+                  if (s.error) return <div key={s.id} className="ai-loading"><div style={{ fontSize: 30, marginBottom: 10 }}>⚠️</div><div style={{ fontWeight: 600 }}>שגיאה בטעינת AI</div></div>;
+                  const myS = starsMap[s.id] || 0;
+                  const myH = hoverMap[s.id] || 0;
+                  return (
+                    <div key={s.id} className="supplier-card" onClick={() => openSupplier(s)}>
+                      <div className="card-top">
+                        <div className="card-badges">
+                          <span className={`badge ${s.source === "local" ? "badge-local" : "badge-web"}`}>
+                            {s.source === "local" ? "✓ קיים" : "✨ AI"}
+                          </span>
+                          {s.featured && <span className="badge badge-featured">⭐ מומלץ</span>}
+                          {(s.fileData || fileOverrides[s.id]) && <span className="badge badge-doc">📎 מסמך</span>}
+                        </div>
+                        <div className="stars" onClick={e => e.stopPropagation()}>
+                          {[1, 2, 3, 4, 5].map(n => (
+                            <button key={n} className={`star ${myS >= n ? "on" : ""} ${myH >= n && myH > 0 ? "hov" : ""}`}
+                              onClick={e => setStar(s.id, n, e)}
+                              onMouseEnter={() => setHoverMap(p => ({ ...p, [s.id]: n }))}
+                              onMouseLeave={() => setHoverMap(p => ({ ...p, [s.id]: 0 }))}
+                            >⭐</button>
+                          ))}
+                        </div>
+                      </div>
+                      <span className="card-emoji">{s.emoji}</span>
+                      <div className="card-cat">{s.category}</div>
+                      <div className="card-name">{s.name}{s.label ? ` — ${s.label}` : ""}</div>
+                      <div className="card-activity">{s.activity}</div>
+                      <div className="card-stats">
+                        <div className="stat"><span className="stat-val">{s.participants}</span><span className="stat-lbl">משתתפים</span></div>
+                        <div className="stat"><span className="stat-val" style={{ fontSize: 13 }}>{fp(s.pricePerPerson)}</span><span className="stat-lbl">לאדם</span></div>
+                        <div className="stat"><span className="stat-val" style={{ fontSize: 11 }}>{s.date || "—"}</span><span className="stat-lbl">תאריך</span></div>
+                      </div>
+                      <div className="card-footer">
+                        <div>
+                          <div className="price-big">{fp(s.totalPrice)}</div>
+                          <div className="price-sub">סה"כ לתשלום</div>
+                          {s.phone && <div className="card-phone">📞 {s.phone}</div>}
+                        </div>
+                        <div className="view-btn">👁 פתח הצעה</div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {allResults.length === 0 && !aiLoading && (
+                  <div className="empty">
+                    <span className="empty-icon">🔍</span>
+                    <div className="empty-title">לא נמצאו תוצאות</div>
+                    <div>נסה לשנות פילטרים או לחפש עם AI</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+
+        {tab === "upload" && (
+          <div className="upload-section">
+            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text3)", letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 12 }}>
+              העלה הצעות מחיר – PDF, Excel, Word
+            </div>
+            <div className={`upload-zone ${dragOver ? "drag" : ""}`}
+              onDragOver={e => { e.preventDefault(); setDragOver(true) }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={e => { e.preventDefault(); setDragOver(false); handleFiles(e.dataTransfer.files) }}
+              onClick={() => fileRef.current?.click()}
+            >
+              <input ref={fileRef} type="file" multiple accept=".pdf,.xlsx,.xls,.docx" style={{ display: "none" }} onChange={e => handleFiles(e.target.files)} />
+              <span className="upload-icon">☁️</span>
+              <div className="upload-title">גרור קבצים לכאן או לחץ לבחירה</div>
+              <div className="upload-sub">PDF, Excel, Word · ניתן להעלות מספר קבצים · AI יחלץ את הנתונים</div>
+              <div className="upload-btn">+ בחר קבצים</div>
+            </div>
+            {uploads.length > 0 && (
+              <div className="file-list">
+                {uploads.map(u => (
+                  <div className="file-row" key={u.id}>
+                    <span className="file-ico">{fIco(u.file.name)}</span>
+                    <div className="file-info">
+                      <div className="file-fname">{u.file.name}</div>
+                      <div className="file-fsize">{fSize(u.file.size)}</div>
+                      {u.extracted && <div className="file-extracted">✓ חולץ: {u.extracted}</div>}
+                    </div>
+                    <span className={`status-pill ${u.status === "processing" ? "sp-processing" : u.status === "done" ? "sp-done" : "sp-error"}`}>
+                      {u.status === "processing" ? "⏳ מעבד..." : u.status === "done" ? "✓ הושלם" : u.status === "error" ? "✗ שגיאה" : "⏸ ממתין"}
+                    </span>
+                    <button className="file-remove" onClick={() => setUploads(p => p.filter(x => x.id !== u.id))}>✕</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {extra.length > 0 && <div className="added-note">✅ {extra.length} ספקים חדשים נוספו — עבור ל"כל ההצעות" לצפייה</div>}
+          </div>
+        )}
+
+        {/* MODAL */}
+        {selected && (
+          <div className="overlay" onClick={() => setSelected(null)}>
+            <div className="modal" onClick={e => e.stopPropagation()}>
+              <div className="m-header">
+                <div className="m-top">
+                  <div>
+                    <div style={{ display: "flex", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
+                      <span className={`badge ${selected.source === "local" ? "badge-local" : "badge-web"}`}>
+                        {selected.source === "local" ? "✓ הצעה קיימת" : "✨ AI"}
+                      </span>
+                      {selected.featured && <span className="badge badge-featured">⭐ מומלץ</span>}
+                      {getFileData(selected) && <span className="badge badge-doc">📎 מסמך מצורף</span>}
+                    </div>
+                    <div className="m-title">{selected.emoji} {selected.name}</div>
+                    <div className="m-sub">{selected.category} · {selected.activity}</div>
+                  </div>
+                  <button className="m-close" onClick={() => setSelected(null)}>✕</button>
+                </div>
+                <div className="m-meta">
+                  <div className="meta-box"><span className="meta-val">{selected.participants}</span><span className="meta-lbl">משתתפים</span></div>
+                  <div className="meta-box"><span className="meta-val" style={{ fontSize: 14 }}>{fp(selected.pricePerPerson)}</span><span className="meta-lbl">לאדם</span></div>
+                  <div className="meta-box"><span className="meta-val" style={{ fontSize: 12 }}>{selected.date || "—"}</span><span className="meta-lbl">תאריך</span></div>
+                </div>
+              </div>
+
+              {/* MODAL TABS */}
+              <div className="m-tabs">
+                <button className={`m-tab ${modalTab === "details" ? "active" : ""}`} onClick={() => setModalTab("details")}>
+                  📋 פירוט הצעה
+                </button>
+                <button className={`m-tab ${modalTab === "document" ? "active" : ""}`} onClick={() => setModalTab("document")}>
+                  📄 צפה בהצעה
+                  {getFileData(selected) && <span className="tab-dot" />}
+                </button>
+              </div>
+
+              {/* TAB: DETAILS */}
+              {modalTab === "details" && (
+                <div className="m-body">
+                  {selected.items?.length > 0 && (
+                    <>
+                      <div className="sec-title">פירוט ההצעה</div>
+                      <div className="items-list">
+                        {selected.items.map((it, i) => (
+                          <div className="item-row" key={i}>
+                            <span className="item-name">{it.name}</span>
+                            <span className="item-price">{fp(it.price)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
+                  <div className="total-bar">
+                    <span className="total-lbl">סה"כ לתשלום</span>
+                    <span className="total-price">{fp(selected.totalPrice)}</span>
+                  </div>
+
+                  <div className="contact-box">
+                    {selected.phone && (
+                      <div className="contact-row hi">
+                        <span className="contact-icon">📞</span>
+                        <div>
+                          <div className="contact-label">טלפון</div>
+                          <div className="contact-val"><a href={`tel:${selected.phone}`}>{selected.phone}</a></div>
+                        </div>
+                      </div>
+                    )}
+                    {selected.contact && (
+                      <div className="contact-row">
+                        <span className="contact-icon">👤</span>
+                        <div>
+                          <div className="contact-label">איש קשר</div>
+                          <div className="contact-val">{selected.contact}</div>
+                          {selected.email && <div style={{ fontSize: 12, color: "var(--accent)", direction: "ltr" }}>{selected.email}</div>}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {selected.notes && <div className="note-box">💡 {selected.notes}</div>}
+
+                  {selected.tags?.length > 0 && (
+                    <div style={{ marginTop: 14, display: "flex", gap: 5, flexWrap: "wrap" }}>
+                      {selected.tags.map((t, i) => (
+                        <span key={i} style={{ fontSize: 11, fontWeight: 600, color: "var(--text3)", background: "var(--surface2)", padding: "3px 10px", borderRadius: 20, border: "1px solid var(--border)" }}>#{t}</span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Quick link to document tab */}
+                  {!getFileData(selected) && (
+                    <div style={{ marginTop: 18, textAlign: "center" }}>
+                      <button
+                        className="doc-action-btn"
+                        style={{ margin: "0 auto", fontSize: 13, padding: "10px 18px" }}
+                        onClick={() => setModalTab("document")}
+                      >
+                        📎 צרף את ההצעה המקורית
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB: DOCUMENT VIEWER */}
+              {modalTab === "document" && (() => {
+                const fd = getFileData(selected);
+                if (fd) {
+                  const isPdf = fd.mime === "application/pdf" || fd.name?.endsWith(".pdf");
+                  const isImage = fd.mime?.startsWith("image/");
+                  const dataUrl = `data:${fd.mime};base64,${fd.data}`;
+                  return (
+                    <div className="doc-viewer">
+                      <div className="doc-toolbar">
+                        <div className="doc-name">📄 {fd.name}</div>
+                        <div className="doc-actions">
+                          <a href={dataUrl} download={fd.name} className="doc-action-btn" style={{ textDecoration: "none" }}>⬇ הורד</a>
+                          <button className="doc-action-btn" onClick={() => window.open(dataUrl, '_blank')}>↗ חלון חדש</button>
+                          <button className="doc-action-btn danger" onClick={() => {
+                            setFileOverrides(p => { const n = { ...p }; delete n[selected.id]; return n; });
+                            setExtra(p => p.map(s => s.id === selected.id ? { ...s, fileData: null } : s));
+                          }}>✕ הסר</button>
+                        </div>
+                      </div>
+                      {isPdf ? (
+                        <iframe className="doc-iframe" src={dataUrl} title="Document viewer" />
+                      ) : isImage ? (
+                        <div style={{ padding: 24, flex: 1, overflow: "auto", background: "#111", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                          <img className="doc-img" src={dataUrl} alt={fd.name} />
+                        </div>
+                      ) : (
+                        <div style={{ padding: 40, textAlign: "center", flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+                          <span style={{ fontSize: 48, marginBottom: 16 }}>📄</span>
+                          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>{fd.name}</div>
+                          <div style={{ fontSize: 13, color: "var(--text3)", marginBottom: 16 }}>סוג קובץ זה לא ניתן לתצוגה מקדימה</div>
+                          <a href={dataUrl} download={fd.name} className="attach-btn" style={{ textDecoration: "none" }}>⬇ הורד את הקובץ</a>
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+                // No file attached — show attach zone
+                return (
+                  <div
+                    className={`attach-zone ${attachDrag ? "drag" : ""}`}
+                    onDragOver={e => { e.preventDefault(); setAttachDrag(true); }}
+                    onDragLeave={() => setAttachDrag(false)}
+                    onDrop={e => { e.preventDefault(); setAttachDrag(false); const f = e.dataTransfer.files?.[0]; if (f) attachFileToSupplier(f); }}
+                    onClick={() => attachRef.current?.click()}
+                  >
+                    <input
+                      ref={attachRef}
+                      type="file"
+                      accept=".pdf,.xlsx,.xls,.docx,.png,.jpg,.jpeg"
+                      style={{ display: "none" }}
+                      onChange={e => { const f = e.target.files?.[0]; if (f) attachFileToSupplier(f); }}
+                    />
+                    <span className="attach-icon">📎</span>
+                    <div className="attach-title">צרף את ההצעה המקורית</div>
+                    <div className="attach-sub">
+                      {selected.fileName
+                        ? `קובץ מקור: ${selected.fileName}`
+                        : "גרור קובץ PDF, Word, Excel או תמונה"}
+                    </div>
+                    <button className="attach-btn" type="button">בחר קובץ</button>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
